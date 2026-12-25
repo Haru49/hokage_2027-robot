@@ -34,6 +34,7 @@ import org.firstinspires.ftc.teamcode.robot.RobotConstants.Shooter;
  * </pre>
  * STARTは組み合わせに使わない。START+A と START+B は、Driver Stationがパッドの登録に使うため。
  * 走行、回収、発射、腕は同時に使える。
+ * 腕は、STARTした時に1回だけ自動で「上」へ動く。その後はYだけで動く。
  * タレットは、STARTの直後からいつも自動でHIVEを向く。発射ボタンは撃つことだけを決める。
  */
 abstract class HokageTeleOp extends CommandOpMode {
@@ -44,7 +45,7 @@ abstract class HokageTeleOp extends CommandOpMode {
     private HokageRobot robot;
     private FieldDriveCommand driving;
     private TagLook look;
-    private boolean reversing;
+    private boolean reversing, started;
 
     HokageTeleOp(Alliance alliance) {
         this.alliance = alliance;
@@ -81,6 +82,11 @@ abstract class HokageTeleOp extends CommandOpMode {
 
     @Override
     public void run() {
+        if (!started) {
+            // OpModeが変わるとサーボの力が抜けるので、STARTで1回だけ腕を「上」へ送る。インテークのONでは動かさない。
+            started = true;
+            setArm(true);
+        }
         robot.readSensors();
         stick.update(System.nanoTime(), -gamepad1.left_stick_y, gamepad1.left_stick_x, -gamepad1.right_stick_x,
                 gamepad1.left_trigger > .5);
@@ -122,12 +128,16 @@ abstract class HokageTeleOp extends CommandOpMode {
             return;
         }
         if (gamepad1.right_bumper && !last.right_bumper) robot.intakeFeed.setCollect(!robot.intakeFeed.collectOn());
-        if (gamepad1.y && !last.y) robot.setArm(!robot.armUp());
+        if (gamepad1.y && !last.y) setArm(!robot.armUp());
 
         if (gamepad1.dpad_left && !last.dpad_left) robot.trimAim(Shooter.TRIM_BEARING_DEG, 0);
         if (gamepad1.dpad_right && !last.dpad_right) robot.trimAim(-Shooter.TRIM_BEARING_DEG, 0);
         if (gamepad1.dpad_up && !last.dpad_up) robot.trimAim(0, Shooter.TRIM_RPM);
         if (gamepad1.dpad_down && !last.dpad_down) robot.trimAim(0, -Shooter.TRIM_RPM);
+    }
+
+    void setArm(boolean up) {
+        robot.setArm(up);
     }
 
     /** 位置、撃つ側、タレットの正面。STARTの前でも後でも直せる。 */

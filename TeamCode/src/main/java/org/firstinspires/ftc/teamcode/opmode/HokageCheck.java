@@ -20,7 +20,7 @@ import org.firstinspires.ftc.teamcode.robot.RobotConstants;
 
 /**
  * 点検用。部品を1個ずつゆっくり動かして、名前・向き・サーボの位置を確かめる。
- * 結果は RobotConstants に書く。手順は docs/robot/実機チェック表.md。
+ * 結果は RobotConstants に書く。手順は docs/robot/実機の手順.md。
  *
  * <pre>
  * 十字左右 部品を選ぶ
@@ -35,6 +35,8 @@ import org.firstinspires.ftc.teamcode.robot.RobotConstants;
 @TeleOp(name = "Hokage 点検", group = "HOKAGE")
 public final class HokageCheck extends LinearOpMode {
     private static final double GENTLE_POWER = .2, SERVO_STEP = .005, FINE_SERVO_STEP = .001;
+    // 動かした後、これだけの間はブレーキで止め、その後は手で軽く回せるようにする。
+    private static final long COAST_AFTER = 500 * RobotConstants.MS;
     private static final int SHOOTER = 5; // NAMES の中の番号
 
     private static final String[] NAMES = {
@@ -43,7 +45,7 @@ public final class HokageCheck extends LinearOpMode {
             RobotConstants.IntakeFeed.MOTOR, RobotConstants.Shooter.MOTOR, RobotConstants.Turret.MOTOR,
             RobotConstants.Hood.SERVO, RobotConstants.Arm.SERVO,
             RobotConstants.HubImu.DEVICE};
-    // ギアボックスは記録（4:1）とCAD（5:1）が食い違っている。数えた方を RobotConstants.Drive.GEARBOX に書く。
+    // ギアボックスは4:1で確定（CADの5:1は古い）。違うカウントなら RobotConstants.Drive.GEARBOX を直す。
     private static final String WHEEL = "Aで前へ転がる。手で1回転させると、4:1なら約304カウント、5:1なら約439カウント";
     private static final String[] EXPECTED = {
             WHEEL, WHEEL, WHEEL, WHEEL,
@@ -55,14 +57,18 @@ public final class HokageCheck extends LinearOpMode {
             RobotConstants.Drive.LEFT_DIRECTION, RobotConstants.Drive.RIGHT_DIRECTION,
             RobotConstants.IntakeFeed.DIRECTION, RobotConstants.Shooter.DIRECTION, RobotConstants.Turret.DIRECTION};
 
+    private final Gamepad now = new Gamepad(); // この周のボタン
+
     @Override
     public void runOpMode() {
         DcMotorEx[] motors = new DcMotorEx[DIRECTIONS.length];
+        boolean[] braking = new boolean[motors.length];
+        long[] drivenAt = new long[motors.length]; // 最後に動かした時刻
         for (int i = 0; i < motors.length; i++) {
             motors[i] = hardwareMap.tryGet(DcMotorEx.class, NAMES[i]);
             if (motors[i] == null) continue;
             motors[i].setDirection(DIRECTIONS[i]);
-            motors[i].setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
+            motors[i].setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.FLOAT);
             motors[i].setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
         }
         int hood = motors.length, arm = hood + 1;
@@ -83,13 +89,24 @@ public final class HokageCheck extends LinearOpMode {
         int selected = 0;
         Gamepad last = new Gamepad();
         while (opModeIsActive()) {
-            if (gamepad1.dpad_right && !last.dpad_right) selected = (selected + 1) % NAMES.length;
-            if (gamepad1.dpad_left && !last.dpad_left) selected = (selected + NAMES.length - 1) % NAMES.length;
+            // gamepad1 は周の途中でも書きかわる。周の初めに1回だけ写し、その周は写した方だけを見る。
+            // こうすると、画面を出している間に押したボタンも、次の周で「押した瞬間」として見つかる。
+            now.copy(gamepad1);
+            if (now.dpad_right && !last.dpad_right) selected = (selected + 1) % NAMES.length;
+            if (now.dpad_left && !last.dpad_left) selected = (selected + NAMES.length - 1) % NAMES.length;
 
             for (int i = 0; i < motors.length; i++) {
-                double power = i != selected || gamepad1.a == gamepad1.b ? 0 : gamepad1.a ? GENTLE_POWER : -GENTLE_POWER;
+                double power = i != selected || now.a == now.b ? 0 : now.a ? GENTLE_POWER : -GENTLE_POWER;
                 if (i == SHOOTER && i == selected && power == 0) power = shooter.power();
-                if (motors[i] != null) motors[i].setPower(power);
+                if (motors[i] == null) continue;
+                // 動かす時と、離してすぐは、ブレーキで短く止める。その後は、手で回してカウントを数えられるように力を抜く。
+                if (power != 0) drivenAt[i] = System.nanoTime();
+                boolean brake = power != 0 || braking[i] && System.nanoTime() - drivenAt[i] < COAST_AFTER;
+                if (brake != braking[i]) {
+                    motors[i].setZeroPowerBehavior(brake ? DcMotor.ZeroPowerBehavior.BRAKE : DcMotor.ZeroPowerBehavior.FLOAT);
+                    braking[i] = brake;
+                }
+                motors[i].setPower(power);
             }
             telemetry.addData("部品", "%d/%d  %s", selected + 1, NAMES.length, NAMES[selected]);
             telemetry.addData("正しい動き", EXPECTED[selected]);
@@ -104,10 +121,10 @@ public final class HokageCheck extends LinearOpMode {
                 imu.step(last);
             } else {
                 int s = selected - motors.length;
-                if (gamepad1.y && !last.y) sent[s] = true;
-                double step = gamepad1.left_bumper ? FINE_SERVO_STEP : SERVO_STEP;
-                if (sent[s] && gamepad1.dpad_up && !last.dpad_up) positions[s] += step;
-                if (sent[s] && gamepad1.dpad_down && !last.dpad_down) positions[s] -= step;
+                if (now.y && !last.y) sent[s] = true;
+                double step = now.left_bumper ? FINE_SERVO_STEP : SERVO_STEP;
+                if (sent[s] && now.dpad_up && !last.dpad_up) positions[s] += step;
+                if (sent[s] && now.dpad_down && !last.dpad_down) positions[s] -= step;
                 // 一番下や上の値を探すので、サーボの全部の範囲を送れる。当たる前に、見ている人が止める。
                 positions[s] = Math.max(0, Math.min(1, positions[s]));
                 if (servos[s] == null) telemetry.addLine("⚠ この名前の部品が見つからない");
@@ -116,13 +133,13 @@ public final class HokageCheck extends LinearOpMode {
                 if (selected == hood) hoodCheck.step(positions[s], sent[s], last);
                 if (selected == arm) {
                     // 腕が実際に止まっている所を記録するため、送った後の値だけを受け付ける。
-                    if (sent[s] && gamepad1.x && !last.x) armUp = positions[s];
-                    if (sent[s] && gamepad1.b && !last.b) armDown = positions[s];
+                    if (sent[s] && now.x && !last.x) armUp = positions[s];
+                    if (sent[s] && now.b && !last.b) armDown = positions[s];
                     telemetry.addData("記録", "UP_POSITION = %s   DOWN_POSITION = %s", recorded(armUp), recorded(armDown));
                 }
             }
             telemetry.update();
-            last.copy(gamepad1);
+            last.copy(now);
             sleep(20);
         }
     }
@@ -137,7 +154,7 @@ public final class HokageCheck extends LinearOpMode {
         private double lowRpm = Double.NaN, lowPower, highRpm = Double.NaN, highPower;
 
         double power() {
-            return gamepad1.x == gamepad1.y ? 0 : gamepad1.x ? LOW : HIGH;
+            return now.x == now.y ? 0 : now.x ? LOW : HIGH;
         }
 
         void step(double rpm) {
@@ -174,17 +191,23 @@ public final class HokageCheck extends LinearOpMode {
 
         void step(double position, boolean sent, Gamepad last) {
             // サーボが実際に止まっている所を記録するため、送った後の値だけを受け付ける。
-            if (sent && gamepad1.x && !last.x) {
+            if (sent && now.x && !last.x) {
                 bottom = position;
                 bottomRecorded = true;
             }
-            if (sent && gamepad1.b && !last.b) top = position;
-            if (gamepad1.a && !last.a) increasingRaises = !increasingRaises;
+            if (sent && now.b && !last.b) top = position;
+            if (now.a && !last.a) increasingRaises = !increasingRaises;
 
             double hood = hoodDegrees(position);
             telemetry.addData("換算した角度", "フード %.1f°（サーボ %.0f°）", hood, hood * RobotConstants.Hood.SERVO_DEG_PER_HOOD_DEG);
             if (hood > RobotConstants.Hood.MAX_DEG + .05) {
                 telemetry.addData("⚠ CADの上限を超えた", "%.0f°まで。当たる音や重さを感じたら、すぐ下げる", RobotConstants.Hood.MAX_DEG);
+            }
+            // 今の一番下の値と向きのまま上限まで上げた時の指令値。TeleOpの警告と同じ条件。
+            double limit = bottom + RobotConstants.Hood.MAX_DEG * commandPerDeg();
+            if (limit < 0 || limit > 1) {
+                telemetry.addData("⚠ フードが上まで動かない設定", "%.0f°の指令値が %.3f（送れるのは0〜1）。一番下の値(X)か向き(A)を直す",
+                        RobotConstants.Hood.MAX_DEG, limit);
             }
             if (hood < -.05) telemetry.addLine("⚠ 一番下より低い値。上がっているのにこれが出るなら、Aで向きを逆にする");
             telemetry.addData("RobotConstantsへ書く", "BOTTOM_POSITION = %s   INCREASING_RAISES = %s",
@@ -197,9 +220,12 @@ public final class HokageCheck extends LinearOpMode {
         }
 
         private double hoodDegrees(double position) {
-            // commandPerDeg() は設定の向きの値なので、Aで逆にして試している時は符号を変える。
-            double perDeg = Math.abs(RobotConstants.Hood.commandPerDeg()) * (increasingRaises ? 1 : -1);
-            return (position - bottom) / perDeg;
+            return (position - bottom) / commandPerDeg();
+        }
+
+        /** フード1°ぶんの指令値。設定の向きではなく、Aで試している向きで決める。 */
+        private double commandPerDeg() {
+            return Math.abs(RobotConstants.Hood.commandPerDeg()) * (increasingRaises ? 1 : -1);
         }
     }
 
@@ -223,16 +249,16 @@ public final class HokageCheck extends LinearOpMode {
                 telemetry.addLine("⚠ この名前の部品が見つからない");
                 return;
             }
-            if (gamepad1.dpad_up && !last.dpad_up) {
+            if (now.dpad_up && !last.dpad_up) {
                 logo = LogoFacingDirection.values()[(logo.ordinal() + 1) % LogoFacingDirection.values().length];
                 while (!possible()) nextUsb();
                 apply();
             }
-            if (gamepad1.dpad_down && !last.dpad_down) {
+            if (now.dpad_down && !last.dpad_down) {
                 do nextUsb(); while (!possible());
                 apply();
             }
-            if (gamepad1.x && !last.x) imu.resetYaw();
+            if (now.x && !last.x) imu.resetYaw();
             YawPitchRollAngles angles = imu.getRobotYawPitchRollAngles();
             telemetry.addData("向き", "%.1f°（左へ回すと増える）", angles.getYaw(AngleUnit.DEGREES));
             telemetry.addData("傾き", "前後 %.1f°（前を持ち上げると増える）  左右 %.1f°",

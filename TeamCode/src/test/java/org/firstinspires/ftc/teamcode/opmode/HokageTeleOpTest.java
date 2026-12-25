@@ -13,6 +13,7 @@ import java.lang.reflect.Constructor;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -155,6 +156,29 @@ public class HokageTeleOpTest {
         for (String motor : new String[] {"frontLeft", "rearRight", "intakeMotor", "shootMotor", "turret"}) {
             assertEquals(0, value(motor), 0);
         }
+    }
+
+    @Test public void theArmGoesUpOnceAtStartAndThenOnlyWithY() throws Exception {
+        List<Boolean> arm = new ArrayList<>();
+        HokageTeleOp opMode = start(new HokageTeleOp(Alliance.RED) {
+            @Override HokageRobot createRobot() { return mockRobot(Alliance.RED, false); }
+            @Override void setArm(boolean up) {
+                arm.add(up);
+                super.setArm(up);
+            }
+        });
+        assertTrue("STARTの前は動かない", arm.isEmpty());
+        opMode.gamepad1.right_bumper = true; // インテークのONでは動かない
+        run(opMode, 50);
+        assertEquals(Arrays.asList(true), arm);
+        opMode.gamepad1.y = true;
+        run(opMode, 50);
+        opMode.gamepad1.y = false;
+        run(opMode, 20);
+        opMode.gamepad1.y = true;
+        run(opMode, 50);
+        assertEquals("Yで下、もう1回で上", Arrays.asList(true, false, true), arm);
+        opMode.end();
     }
 
     @Test public void aRobotWithOnlyTheDriveMotorsStillDrives() throws Exception {

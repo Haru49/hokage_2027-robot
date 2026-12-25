@@ -29,8 +29,9 @@ final class SpeedMotor {
             return;
         }
         motor.setPower(0);
-        if (!outputsEnabled) return;
+        // 向きは、読むカウントと回転数の符号にも効く。出力が無効でも表示を合わせるため、先に決める。
         motor.setDirection(direction);
+        if (!outputsEnabled) return;
         motor.setZeroPowerBehavior(whenStopped);
         // エンコーダーは0に戻さない。Autoで合わせたタレットの正面をTeleOpでも使うため。
         motor.setMode(DcMotor.RunMode.RUN_USING_ENCODER);

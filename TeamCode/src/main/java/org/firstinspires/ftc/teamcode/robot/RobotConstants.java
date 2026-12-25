@@ -12,7 +12,7 @@ import com.qualcomm.robotcore.hardware.Servo;
  *   <li>【確認】…名前・向き・寸法。実機と違うと正しく動かない。最初に確かめる。
  *   <li>【調整】…動かしながら決める値。今の値はシムかCADのもの。
  * </ul>
- * 調べ方は docs/robot/実機チェック表.md。角度は度、長さはm、回転数はモーター軸のrpm。
+ * 調べ方は docs/robot/実機の手順.md。角度は度、長さはm、回転数はモーター軸のrpm。
  */
 public final class RobotConstants {
     private RobotConstants() {
@@ -31,8 +31,8 @@ public final class RobotConstants {
         public static final Direction LEFT_DIRECTION = Direction.REVERSE, RIGHT_DIRECTION = Direction.FORWARD;
 
         public static final double WHEELBASE_M = .210, TRACK_WIDTH_M = .276, WHEEL_DIAMETER_M = .100;
-        // 【確認】ギアボックスの実際の比。今は前に聞いた4:1（REV-41-1602、76:21 = 3.62）。
-        // CADでは4輪とも5:1（REV-41-1603、68:13 = 5.23）なので、本人に確認中。5:1なら 68.0 / 13 にする。
+        // 【確認】ギアボックスの実際の比。4:1（REV-41-1602、76:21 = 3.62）。
+        // 実機は4:1に変えてある（2026-12-24に確定）。CADの5:1（REV-41-1603）は古い。もし5:1なら 68.0 / 13 にする。
         // 見分け方: 車輪を手で1回転させると、4:1なら約304カウント、5:1なら約439カウント。
         // 間違っていると、実際の速さが指令の約0.7倍か1.4倍になる。
         public static final double GEARBOX = 76.0 / 21;
@@ -60,7 +60,7 @@ public final class RobotConstants {
         }
     }
 
-    /** 撃つボタンを押している間、押されても元の位置へ戻る（PositionHold）。調整の手順は試験票の4-2。 */
+    /** 撃つボタンを押している間、押されても元の位置へ戻る（PositionHold）。調整の手順は docs/robot/実機の手順.md の作業24。 */
     public static final class Hold {
         // 使うなら true。false にすると、前と同じ「スティックを離したらその場で止まるだけ」になる。
         public static final boolean ENABLED = true;
